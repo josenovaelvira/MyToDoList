@@ -1,0 +1,552 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  CheckCircle2, 
+  Circle, 
+  Plus, 
+  Trash2, 
+  Edit3, 
+  Tag, 
+  Bell, 
+  Mail,
+  Calendar,
+  Clock,
+  X,
+  Settings,
+  AlertCircle
+} from 'lucide-react';
+
+// --- MOCK DATA & CONFIG ---
+const INITIAL_CATEGORIES = ['Semua', 'Pelajaran', 'Pekerjaan', 'Pribadi'];
+
+const CATEGORY_COLORS = {
+  'Pelajaran': 'bg-green-100 text-green-700 border-green-200',
+  'Pekerjaan': 'bg-blue-100 text-blue-700 border-blue-200',
+  'Pribadi': 'bg-pink-100 text-pink-700 border-pink-200',
+  'Lainnya': 'bg-purple-100 text-purple-700 border-purple-200',
+};
+
+const getCategoryColor = (category) => {
+  return CATEGORY_COLORS[category] || CATEGORY_COLORS['Lainnya'];
+};
+
+export default function App() {
+  // --- STATE ---
+  const [tasks, setTasks] = useState([
+    {
+      id: 1,
+      title: 'Menyelesaikan Laporan Praktikum Fisika',
+      category: 'Pelajaran',
+      dueDate: new Date(new Date().getTime() + 1000 * 60 * 60 * 24).toISOString().slice(0, 16), // Tomorrow
+      completed: false,
+      emailReminder: true,
+    },
+    {
+      id: 2,
+      title: 'Meeting Mingguan Divisi',
+      category: 'Pekerjaan',
+      dueDate: new Date(new Date().getTime() + 1000 * 60 * 60 * 2).toISOString().slice(0, 16), // 2 hours from now
+      completed: false,
+      emailReminder: true,
+    },
+    {
+      id: 3,
+      title: 'Beli Kopi dan Cemilan',
+      category: 'Pribadi',
+      dueDate: new Date(new Date().getTime() - 1000 * 60 * 60 * 24).toISOString().slice(0, 16), // Yesterday
+      completed: true,
+      emailReminder: false,
+    }
+  ]);
+  const [activeCategory, setActiveCategory] = useState('Semua');
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [userEmail, setUserEmail] = useState('pelajar@rajin.com');
+  const [editingTask, setEditingTask] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  
+  // Form State
+  const [formData, setFormData] = useState({
+    title: '',
+    category: 'Pelajaran',
+    newCategory: '',
+    dueDate: '',
+    emailReminder: false
+  });
+
+  // --- LOGIC: Notifications/Toasts ---
+  const addToast = (message, type = 'info') => {
+    const id = Date.now();
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts(prev => prev.filter(t => t.id !== id));
+    }, 5000);
+  };
+
+  // Simulate Email Reminders
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = new Date();
+      tasks.forEach(task => {
+        if (!task.completed && task.emailReminder && task.dueDate) {
+          const taskDate = new Date(task.dueDate);
+          const timeDiff = taskDate.getTime() - now.getTime();
+          const minutesLeft = Math.floor(timeDiff / (1000 * 60));
+          
+          // Trigger reminder if due in exactly 24 hours (1440 mins), 60 minutes, or 30 minutes
+          if (minutesLeft === 1440 || minutesLeft === 60 || minutesLeft === 30) {
+            const timeText = minutesLeft === 1440 ? '1 hari' : `${minutesLeft} menit`;
+            addToast(`📩 Simulasi Email: Mengingatkan "${task.title}" via ${userEmail}. Tenggat dalam ${timeText}!`, 'reminder');
+          }
+        }
+      });
+    }, 60000); // Check every minute
+
+    return () => clearInterval(interval);
+  }, [tasks, userEmail]);
+
+  // --- LOGIC: Task Management ---
+  const handleOpenModal = (task = null) => {
+    if (task) {
+      setEditingTask(task);
+      setFormData({
+        title: task.title,
+        category: CATEGORY_COLORS[task.category] ? task.category : 'Lainnya',
+        newCategory: CATEGORY_COLORS[task.category] ? '' : task.category,
+        dueDate: task.dueDate || '',
+        emailReminder: task.emailReminder || false
+      });
+    } else {
+      setEditingTask(null);
+      setFormData({
+        title: '',
+        category: 'Pelajaran',
+        newCategory: '',
+        dueDate: '',
+        emailReminder: true
+      });
+    }
+    setIsModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setEditingTask(null);
+  };
+
+  const handleSaveTask = (e) => {
+    e.preventDefault();
+    if (!formData.title.trim()) return;
+
+    const finalCategory = formData.category === 'Lainnya' && formData.newCategory.trim() 
+      ? formData.newCategory.trim() 
+      : formData.category;
+
+    if (editingTask) {
+      setTasks(tasks.map(t => t.id === editingTask.id ? {
+        ...t,
+        title: formData.title,
+        category: finalCategory,
+        dueDate: formData.dueDate,
+        emailReminder: formData.emailReminder
+      } : t));
+      addToast('Tugas berhasil diperbarui!', 'success');
+    } else {
+      setTasks([...tasks, {
+        id: Date.now(),
+        title: formData.title,
+        category: finalCategory,
+        dueDate: formData.dueDate,
+        completed: false,
+        emailReminder: formData.emailReminder
+      }]);
+      addToast('Tugas baru berhasil ditambahkan!', 'success');
+    }
+    handleCloseModal();
+  };
+
+  const toggleTaskComplete = (id) => {
+    setTasks(tasks.map(t => {
+      if (t.id === id) {
+        const isNowCompleted = !t.completed;
+        if (isNowCompleted) addToast('Yay! Tugas selesai 🎉', 'success');
+        return { ...t, completed: isNowCompleted };
+      }
+      return t;
+    }));
+  };
+
+  const deleteTask = (id) => {
+    setTasks(tasks.filter(t => t.id !== id));
+    addToast('Tugas dihapus.', 'info');
+  };
+
+  // --- DERIVED STATE ---
+  const filteredTasks = useMemo(() => {
+    if (activeCategory === 'Semua') return tasks;
+    return tasks.filter(t => t.category === activeCategory);
+  }, [tasks, activeCategory]);
+
+  const sortedTasks = useMemo(() => {
+    return [...filteredTasks].sort((a, b) => {
+      if (a.completed === b.completed) {
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return new Date(a.dueDate) - new Date(b.dueDate);
+      }
+      return a.completed ? 1 : -1;
+    });
+  }, [filteredTasks]);
+
+  const uniqueCategories = useMemo(() => {
+    const cats = new Set(tasks.map(t => t.category));
+    INITIAL_CATEGORIES.forEach(c => { if(c !== 'Semua') cats.add(c) });
+    return ['Semua', ...Array.from(cats)];
+  }, [tasks]);
+
+  // --- RENDER HELPERS ---
+  const formatDate = (dateString) => {
+    if (!dateString) return 'Tidak ada tenggat';
+    const date = new Date(dateString);
+    const now = new Date();
+    const isToday = date.toDateString() === now.toDateString();
+    
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const isTomorrow = date.toDateString() === tomorrow.toDateString();
+
+    const time = date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    
+    if (isToday) return `Hari ini, ${time}`;
+    if (isTomorrow) return `Besok, ${time}`;
+    return `${date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}, ${time}`;
+  };
+
+  const isOverdue = (dateString, completed) => {
+    if (completed || !dateString) return false;
+    return new Date(dateString) < new Date();
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FDFBF7] font-sans text-slate-700 p-4 md:p-8 relative overflow-hidden">
+      {/* Decorative Background Elements */}
+      <div className="fixed top-[-10%] left-[-10%] w-64 h-64 bg-pink-100 rounded-full mix-blend-multiply filter blur-3xl opacity-70 pointer-events-none"></div>
+      <div className="fixed top-[20%] right-[-5%] w-72 h-72 bg-blue-100 rounded-full mix-blend-multiply filter blur-3xl opacity-70 pointer-events-none"></div>
+      <div className="fixed bottom-[-10%] left-[20%] w-80 h-80 bg-yellow-100 rounded-full mix-blend-multiply filter blur-3xl opacity-50 pointer-events-none"></div>
+
+      <div className="max-w-3xl mx-auto relative z-10">
+        
+        {/* HEADER */}
+        <header className="flex flex-col md:flex-row md:items-center justify-between mb-6 md:mb-8 gap-4">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-800 flex items-center gap-2">
+              <span className="bg-gradient-to-r from-pink-400 to-indigo-400 text-transparent bg-clip-text">MyToDoList+</span>
+            </h1>
+            <p className="text-slate-500 text-xs sm:text-sm mt-1">Jangan biarkan tugas menumpuk. Selesaikan satu per satu.</p>
+          </div>
+          <div className="flex items-center gap-3 w-full md:w-auto justify-end">
+            <button 
+              onClick={() => setIsSettingsOpen(true)}
+              className="p-2.5 rounded-full bg-white shadow-sm border border-slate-100 text-slate-500 hover:text-indigo-500 hover:bg-indigo-50 transition-colors"
+              title="Pengaturan Email"
+            >
+              <Settings size={20} />
+            </button>
+            <button 
+              onClick={() => handleOpenModal()}
+              className="flex items-center justify-center flex-1 md:flex-none gap-2 bg-slate-800 hover:bg-slate-700 text-white px-5 py-2.5 rounded-full shadow-md shadow-slate-200 transition-all active:scale-95 font-medium text-sm w-full md:w-auto"
+            >
+              <Plus size={18} />
+              Tugas Baru
+            </button>
+          </div>
+        </header>
+
+        {/* CATEGORY FILTERS */}
+        <div className="flex overflow-x-auto pb-4 mb-4 gap-2 scrollbar-hide">
+          {uniqueCategories.map(cat => (
+            <button
+              key={cat}
+              onClick={() => setActiveCategory(cat)}
+              className={`px-4 py-2 rounded-full whitespace-nowrap text-sm font-medium transition-all duration-200 border ${
+                activeCategory === cat 
+                  ? 'bg-slate-800 text-white border-slate-800 shadow-md' 
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {/* TASK LIST */}
+        <main className="space-y-3">
+          {sortedTasks.length === 0 ? (
+            <div className="text-center py-12 md:py-16 px-4 bg-white/50 backdrop-blur-sm rounded-3xl border border-dashed border-slate-300">
+              <div className="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-4 text-indigo-300">
+                <CheckCircle2 size={32} />
+              </div>
+              <h3 className="text-lg font-medium text-slate-700 mb-1">Semua tugas selesai!</h3>
+              <p className="text-slate-500 text-sm">Waktunya bersantai atau tambahkan tugas baru.</p>
+            </div>
+          ) : (
+            sortedTasks.map(task => {
+              const overdue = isOverdue(task.dueDate, task.completed);
+              
+              return (
+                <div 
+                  key={task.id} 
+                  className={`group bg-white/80 backdrop-blur-md p-4 rounded-2xl border shadow-sm transition-all duration-300 hover:shadow-md flex flex-col sm:flex-row sm:items-center gap-4 ${
+                    task.completed 
+                      ? 'border-slate-100 opacity-60' 
+                      : overdue 
+                        ? 'border-red-200 bg-red-50/50' 
+                        : 'border-slate-100'
+                  }`}
+                >
+                  {/* Checkbox */}
+                  <button 
+                    onClick={() => toggleTaskComplete(task.id)}
+                    className={`flex-shrink-0 mt-1 sm:mt-0 transition-colors ${
+                      task.completed ? 'text-green-500' : 'text-slate-300 hover:text-indigo-400'
+                    }`}
+                  >
+                    {task.completed ? <CheckCircle2 size={26} className="fill-green-50" /> : <Circle size={26} />}
+                  </button>
+
+                  {/* Content */}
+                  <div className="flex-1 min-w-0">
+                    <h3 className={`font-semibold text-[15px] mb-1 truncate transition-all ${
+                      task.completed ? 'text-slate-400 line-through' : 'text-slate-800'
+                    }`}>
+                      {task.title}
+                    </h3>
+                    
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className={`px-2.5 py-1 rounded-md border ${getCategoryColor(task.category)} flex items-center gap-1 font-medium`}>
+                        <Tag size={12} />
+                        {task.category}
+                      </span>
+                      
+                      {task.dueDate && (
+                        <span className={`flex items-center gap-1 px-2.5 py-1 rounded-md ${
+                          overdue ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          <Clock size={12} />
+                          {formatDate(task.dueDate)}
+                          {overdue && <span className="font-bold ml-1">(Terlewat!)</span>}
+                        </span>
+                      )}
+
+                      {task.emailReminder && !task.completed && (
+                        <span className="flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-50 text-indigo-600 border border-indigo-100" title={`Pengingat aktif untuk ${userEmail}`}>
+                          <Mail size={12} />
+                          <span className="hidden sm:inline">Diingatkan</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-1 sm:opacity-0 group-hover:opacity-100 transition-opacity justify-end sm:justify-start">
+                    <button 
+                      onClick={() => handleOpenModal(task)}
+                      className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                      title="Edit Tugas"
+                    >
+                      <Edit3 size={18} />
+                    </button>
+                    <button 
+                      onClick={() => deleteTask(task.id)}
+                      className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      title="Hapus Tugas"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </main>
+      </div>
+
+      {/* --- MODALS --- */}
+      
+      {/* Task Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl w-full max-w-lg shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+              <h2 className="text-lg md:text-xl font-bold text-slate-800 flex items-center gap-2">
+                {editingTask ? <Edit3 size={20} className="text-indigo-500" /> : <Plus size={20} className="text-indigo-500" />}
+                {editingTask ? 'Edit Tugas' : 'Tambah Tugas Baru'}
+              </h2>
+              <button onClick={handleCloseModal} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <form onSubmit={handleSaveTask} className="p-4 md:p-6 space-y-4 md:space-y-5 overflow-y-auto">
+              {/* Title Input */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Nama Tugas <span className="text-red-500">*</span></label>
+                <input 
+                  type="text" 
+                  required
+                  autoFocus
+                  placeholder="Misal: Mengerjakan essay Sejarah..."
+                  value={formData.title}
+                  onChange={(e) => setFormData({...formData, title: e.target.value})}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
+                />
+              </div>
+
+              {/* Category Selection */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Kategori</label>
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {['Pelajaran', 'Pekerjaan', 'Pribadi', 'Lainnya'].map(cat => (
+                    <button
+                      type="button"
+                      key={cat}
+                      onClick={() => setFormData({...formData, category: cat})}
+                      className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
+                        formData.category === cat 
+                          ? 'bg-slate-800 text-white border-slate-800' 
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+                {formData.category === 'Lainnya' && (
+                  <input 
+                    type="text" 
+                    placeholder="Masukkan nama kategori baru..."
+                    value={formData.newCategory}
+                    onChange={(e) => setFormData({...formData, newCategory: e.target.value})}
+                    className="w-full mt-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-sm transition-colors"
+                  />
+                )}
+              </div>
+
+              {/* Due Date & Time */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Tenggat Waktu</label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Calendar size={18} />
+                  </div>
+                  <input 
+                    type="datetime-local" 
+                    value={formData.dueDate}
+                    onChange={(e) => setFormData({...formData, dueDate: e.target.value})}
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-sm transition-colors"
+                  />
+                </div>
+              </div>
+
+              {/* Email Reminder Toggle */}
+              <div className="flex items-start gap-3 p-4 bg-indigo-50/50 border border-indigo-100 rounded-xl">
+                <div className="flex items-center h-5">
+                  <input
+                    id="emailReminder"
+                    type="checkbox"
+                    checked={formData.emailReminder}
+                    onChange={(e) => setFormData({...formData, emailReminder: e.target.checked})}
+                    className="w-5 h-5 text-indigo-600 bg-white border-slate-300 rounded focus:ring-indigo-500"
+                  />
+                </div>
+                <div className="flex-1">
+                  <label htmlFor="emailReminder" className="text-sm font-medium text-indigo-900 cursor-pointer">
+                    Aktifkan Pengingat Otomatis
+                  </label>
+                  <p className="text-xs text-indigo-700 mt-0.5">
+                    Kirim notifikasi ke <span className="font-semibold">{userEmail}</span> sebelum tenggat waktu.
+                  </p>
+                </div>
+                <Bell size={20} className={`mt-0.5 ${formData.emailReminder ? 'text-indigo-500' : 'text-slate-300'}`} />
+              </div>
+
+              {/* Submit Actions */}
+              <div className="pt-2 flex gap-3 justify-end shrink-0 sticky bottom-0 bg-white">
+                <button 
+                  type="button" 
+                  onClick={handleCloseModal}
+                  className="px-5 py-2.5 rounded-xl text-slate-600 font-medium hover:bg-slate-100 transition-colors w-full sm:w-auto"
+                >
+                  Batal
+                </button>
+                <button 
+                  type="submit" 
+                  className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium shadow-md transition-all active:scale-95 w-full sm:w-auto"
+                >
+                  {editingTask ? 'Simpan Perubahan' : 'Tambah Tugas'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Settings Modal (For Mock Email) */}
+      {isSettingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl w-full max-w-sm shadow-xl overflow-hidden animate-in fade-in duration-200">
+            <div className="p-6">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                  <Settings size={20} className="text-slate-500"/> Pengaturan Akun
+                </h3>
+                <button onClick={() => setIsSettingsOpen(false)} className="text-slate-400 hover:text-slate-600"><X size={20}/></button>
+              </div>
+              <p className="text-sm text-slate-500 mb-4">
+                Tentukan alamat email untuk menerima pengingat otomatis (Simulasi).
+              </p>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Email Anda</label>
+                  <div className="relative">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                    <input 
+                      type="email" 
+                      value={userEmail}
+                      onChange={(e) => setUserEmail(e.target.value)}
+                      className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <button 
+                  onClick={() => { setIsSettingsOpen(false); addToast('Pengaturan disimpan', 'success'); }}
+                  className="w-full py-2 bg-slate-800 text-white rounded-lg text-sm font-medium hover:bg-slate-700 transition-colors"
+                >
+                  Simpan Pengaturan
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- TOAST NOTIFICATIONS (Floating UI) --- */}
+      <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 pointer-events-none items-center sm:items-end">
+        {toasts.map(toast => (
+          <div 
+            key={toast.id}
+            className={`animate-in slide-in-from-bottom-5 fade-in duration-300 pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl shadow-lg shadow-slate-200/50 border w-full max-w-sm ${
+              toast.type === 'success' ? 'bg-green-50 border-green-200 text-green-800' : 
+              toast.type === 'reminder' ? 'bg-indigo-600 border-indigo-700 text-white shadow-indigo-200' :
+              'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
+            {toast.type === 'success' && <CheckCircle2 size={18} className="text-green-500 flex-shrink-0" />}
+            {toast.type === 'reminder' && <AlertCircle size={18} className="text-indigo-200 flex-shrink-0" />}
+            <p className="text-sm font-medium leading-tight">{toast.message}</p>
+          </div>
+        ))}
+      </div>
+
+    </div>
+  );
+}
